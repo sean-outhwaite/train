@@ -113,8 +113,11 @@ Summary (weekly rollups, last 14 days, recent activities):
 
 
 PLAN_TASK = """My training plan is linked (see the system prompt). Read it first and include one insight on how
-the last two weeks compare with it, and whether load and recovery support the next block. Say in the evidence
-when a point comes from the plan.
+the last two weeks compare with it, and whether load and recovery support the next block. Treat the plan as a
+guide, not a target: a single session that ran longer, shorter or harder than planned isn't worth flagging on
+its own. Only mention a difference from the plan when it's a pattern across several sessions, or when it shows
+up in load or recovery (for example form, ramp rate or Garmin readiness). Say in the evidence when a point
+comes from the plan.
 
 """
 
