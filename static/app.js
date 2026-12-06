@@ -1086,7 +1086,7 @@ async function loadStatus() {
   const issues = rows.filter((r) => !r.ok);
   $("#status-dot").style.background = dot(!issues.length);
   $("#status-label").textContent = issues.length > 1 ? `${issues.length} issues` : issues[0]?.text || (s.data.demo ? "Demo data" : "Status");
-  if (!s.claude.ok) showBanner(`<b>Claude:</b> ${escapeHtml(s.claude.message)} Charts still work; insights and chat need it.`);
+  if (!s.claude.ok) showBanner(`<b>Claude:</b> ${messageHtml(s.claude.message)} Charts still work; insights and chat need it.`);
   if (s.claude.ok && !s.strava.discovered && !discoverTried) {
     discoverTried = true; // once per page load, even if it fails
     api("/api/claude/discover", { method: "POST" }).then(loadStatus).catch(() => {});
@@ -1105,6 +1105,11 @@ const fmtTokens = (n) => (n >= 1000 ? `${fmtNum(n / 1000, 1)}k` : String(n));
 
 function escapeHtml(s) {
   return String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+
+// Server messages mark commands with backticks; show those as code instead of raw backticks.
+function messageHtml(s) {
+  return escapeHtml(s).replace(/`([^`]+)`/g, "<code>$1</code>");
 }
 
 // ---------- wiring ----------
@@ -1180,7 +1185,7 @@ async function saveSetting(body) {
   try {
     renderSettings(await api("/api/settings", { method: "POST", body: JSON.stringify(body) }));
   } catch (err) {
-    showBanner(`<b>Settings:</b> ${escapeHtml(err.message)}`);
+    showBanner(`<b>Settings:</b> ${messageHtml(err.message)}`);
     loadStatus();
   }
 }
@@ -1224,7 +1229,7 @@ $("#btn-sync").addEventListener("click", async (e) => {
     showBanner(`Garmin sync done: ${r.activities} activities, ${r.days} days since ${r.from}.${newActs}`, { autoHide: true });
     await Promise.all([loadDashboard(), loadStatus()]);
   } catch (err) {
-    showBanner(`<b>Garmin sync:</b> ${escapeHtml(err.message)}`);
+    showBanner(`<b>Garmin sync:</b> ${messageHtml(err.message)}`);
   } finally {
     e.target.disabled = false;
     e.target.textContent = "Sync Garmin";
@@ -1238,7 +1243,7 @@ $("#import-dialog").addEventListener("close", async () => {
     showBanner(`Imported ${r.activities + r.fit} activities, ${r.wellness_days} wellness days, ${r.sleep_days} sleep nights.`, { autoHide: true });
     await Promise.all([loadDashboard(), loadStatus()]);
   } catch (err) {
-    showBanner(`<b>Import:</b> ${escapeHtml(err.message)}`);
+    showBanner(`<b>Import:</b> ${messageHtml(err.message)}`);
   }
 });
 function rerender() {
