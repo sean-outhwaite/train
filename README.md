@@ -53,6 +53,9 @@ python -m app.seed                 # demo data, to try the UI (remove with: pyth
   - sleep stages, breathing rate and SpO2 while asleep, and intensity minutes
   - laps and weather for each activity (older activities fetch theirs the first time you open them)
   - lactate threshold and FTP history, personal records, and gear with its distance
+  - each new activity's GPS route, saved in `data/tracks/` (not the database) so the activity view can list
+    other runs or rides on the same route. Run `python -m app.garmin_sync --tracks` once to fetch routes for
+    older activities
 
   Readiness and race predictions backfill 180 days on their first sync. Anything Garmin serves one day at a
   time (training status, load, sleep detail) only goes back to your first sync, so run
@@ -82,6 +85,7 @@ tests never touch `data/` or use your Claude plan.
 | `app/metrics.py` | Training load (Banister TRIMP), CTL/ATL/TSB, KPIs, the summary sent to Claude |
 | `app/claude_cli.py` | Runs `claude -p --output-format stream-json` with built-in tools disabled. Only `healthdb`, Strava and the Claude Docs read tool are allowed |
 | `app/healthdb_mcp.py` | stdio MCP server: `query_data` (read-only, single SELECT), `get_metric_series`, `show_chart` |
+| `app/routes.py` | Finds other efforts on the same route by comparing GPS tracks in app code, so Claude's tools never see a route |
 | `app/insights.py` | Gets JSON insights from Claude via `--json-schema` and validates them with Pydantic |
 | `app/main.py` | FastAPI routes; chat is streamed to the browser as server-sent events |
 

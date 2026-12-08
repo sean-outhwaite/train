@@ -12,7 +12,7 @@ from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from . import activity_summary, claude_cli, db, garmin_import, garmin_sync, insights, metrics
+from . import activity_summary, claude_cli, db, garmin_import, garmin_sync, insights, metrics, routes
 
 class RevalidatedStaticFiles(StaticFiles):
     """Make browsers re-check files, so a stale app.js can't bypass the client-side guards."""
@@ -95,6 +95,7 @@ def dashboard(days: int = 90):
         "empty": False,
         "kpis": metrics.kpis(conn),
         "readiness": metrics.readiness_latest(conn),
+        "morning": metrics.this_morning(conn),
         "benchmarks": metrics.benchmarks(conn),
         "gear": metrics.gear(conn),
         "year": metrics.year_stats(conn),
@@ -136,6 +137,14 @@ def activity_track(source_id: str):
         return garmin_sync.track(source_id)
     except Exception as e:
         raise HTTPException(502, str(e)) from e
+
+
+@app.get("/api/activities/{source_id}/same-route")
+async def activity_same_route(source_id: str):
+    """Earlier efforts on the same route. Tracks are compared in app code and never returned."""
+    if metrics.activity_detail(db.connect(), source_id) is None:
+        raise HTTPException(404, "Activity not found")
+    return {"efforts": await run_in_threadpool(lambda: routes.efforts(db.connect(), source_id))}
 
 
 @app.post("/api/chart")

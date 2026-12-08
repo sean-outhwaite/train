@@ -295,3 +295,39 @@ def test_year_stats_leap_day_compares_with_28_february(conn):
     y = metrics.year_stats(conn, today=date(2024, 2, 29))
     assert y["previous_through"] == "2023-02-28" and y["previous"] is None
     assert y["cumulative"]["previous_hours"] is None
+
+
+# --- this morning --------------------------------------------------------------
+
+def test_this_morning_compares_last_night_with_the_usual(conn):
+    from datetime import date, timedelta
+    today = date(2026, 3, 31)
+    for i in range(1, 31):
+        day = (today - timedelta(days=i)).isoformat()
+        db.upsert_daily(conn, {"date": day, "hrv_avg": 50 + (i % 3 - 1), "resting_hr": 50, "sleep_s": 7 * 3600})
+    db.upsert_daily(conn, {"date": today.isoformat(), "hrv_avg": 40, "resting_hr": 50, "sleep_s": 8 * 3600 + 1800})
+    m = metrics.this_morning(conn, today)
+    by_key = {i["key"]: i for i in m["items"]}
+    assert m["date"] == "2026-03-31"
+    assert by_key["hrv_avg"]["usual"] == 50 and by_key["hrv_avg"]["unusual"] == "watch"
+    assert by_key["sleep_s"]["value"] == 8.5 and by_key["sleep_s"]["usual"] == 7
+    assert "unusual" not in by_key["resting_hr"]         # no spread, so nothing to flag
+    assert "body_battery_high" not in by_key               # not recorded, so not shown
+
+
+def test_this_morning_needs_a_week_of_history_for_a_usual(conn):
+    from datetime import date
+    db.upsert_daily(conn, {"date": "2026-03-30", "resting_hr": 48})
+    db.upsert_daily(conn, {"date": "2026-03-31", "resting_hr": 50})
+    item = metrics.this_morning(conn, date(2026, 3, 31))["items"][0]
+    assert item["value"] == 50 and "usual" not in item
+
+
+def test_this_morning_ignores_a_stale_night_but_keeps_worn_gear(conn):
+    from datetime import date
+    db.upsert_daily(conn, {"date": "2026-03-20", "resting_hr": 50})
+    assert metrics.this_morning(conn, date(2026, 3, 31)) is None
+    db.replace_rows(conn, "gear", [{"uuid": "g1", "name": "Trainers", "type": "Shoes", "status": "active",
+                                    "max_m": 600_000, "distance_m": 580_000}])
+    m = metrics.this_morning(conn, date(2026, 3, 31))
+    assert m["items"] == [] and [g["name"] for g in m["gear"]] == ["Trainers"]

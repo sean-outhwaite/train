@@ -1,7 +1,7 @@
 """Shared fixtures. Every test gets its own empty database, so nothing touches data/."""
 import pytest
 
-from app import claude_cli, db
+from app import claude_cli, db, garmin_sync
 
 
 @pytest.fixture(autouse=True)
@@ -13,6 +13,7 @@ def isolated_db(tmp_path, monkeypatch):
     monkeypatch.setattr(claude_cli, "MCP_CONFIG", data_dir / "mcp.json")
     monkeypatch.setattr(claude_cli, "STRAVA_CACHE", data_dir / "strava_tools.json")
     monkeypatch.setattr(claude_cli, "RUN_DIR", tmp_path / "run")
+    monkeypatch.setattr(garmin_sync, "TRACK_DIR", data_dir / "tracks")
     return data_dir
 
 

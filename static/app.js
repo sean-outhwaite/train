@@ -338,27 +338,52 @@ function gearIcon(type) {
 
 // Active gear as a slim row of chips above the activity log: distance, plus a small bar against the
 // retirement distance when one is set in Garmin. The rest of the detail is in the tooltip.
+function gearChip(i) {
+  const km = fmtNum((i.distance_m || 0) / 1000, 0);
+  const of = i.max_m ? ` / ${fmtNum(i.max_m / 1000, 0)}` : "";
+  // The flag states how worn it is, not what to do: there's nothing to act on in the app.
+  const over = i.max_m && i.distance_m > i.max_m ? (i.distance_m - i.max_m) / 1000 : 0;
+  const flag = !i.warn ? "" : over ? `${fmtNum(over, 0)} km over` : `${Math.round(i.worn * 100)}% worn`;
+  const flagNote = !i.warn ? "" : over ? "past retirement distance" : "close to retirement distance";
+  const icon = gearIcon(i.type);
+  // The icon already says the type, so the tooltip only names types without one.
+  const detail = [!icon && i.type, i.activities && `${i.activities} activit${i.activities === 1 ? "y" : "ies"}`, i.date_begin && `since ${fmtLongDate(i.date_begin)}`, flagNote]
+    .filter(Boolean).join(" · ");
+  return `<li class="gear-item${i.warn ? " warn" : ""}" title="${escapeHtml(detail)}">
+    ${icon}<span class="name">${escapeHtml(i.name || i.type || "Gear")}</span>
+    <span class="km">${km}${of} km</span>
+    ${i.max_m ? `<span class="track" aria-hidden="true"><span class="fill" style="width: ${Math.min(100, (i.worn || 0) * 100)}%"></span></span>` : ""}
+    ${flag ? `<span class="flag">${flag}</span>` : ""}
+  </li>`;
+}
+
 function renderGear(g) {
   const items = g?.active || [];
   $("#gear-card").hidden = !items.length;
-  $("#gear-list").innerHTML = items.map((i) => {
-    const km = fmtNum((i.distance_m || 0) / 1000, 0);
-    const of = i.max_m ? ` / ${fmtNum(i.max_m / 1000, 0)}` : "";
-    // The flag states how worn it is, not what to do: there's nothing to act on in the app.
-    const over = i.max_m && i.distance_m > i.max_m ? (i.distance_m - i.max_m) / 1000 : 0;
-    const flag = !i.warn ? "" : over ? `${fmtNum(over, 0)} km over` : `${Math.round(i.worn * 100)}% worn`;
-    const flagNote = !i.warn ? "" : over ? "past retirement distance" : "close to retirement distance";
-    const icon = gearIcon(i.type);
-    // The icon already says the type, so the tooltip only names types without one.
-    const detail = [!icon && i.type, i.activities && `${i.activities} activit${i.activities === 1 ? "y" : "ies"}`, i.date_begin && `since ${fmtLongDate(i.date_begin)}`, flagNote]
-      .filter(Boolean).join(" · ");
-    return `<li class="gear-item${i.warn ? " warn" : ""}" title="${escapeHtml(detail)}">
-      ${icon}<span class="name">${escapeHtml(i.name || i.type || "Gear")}</span>
-      <span class="km">${km}${of} km</span>
-      ${i.max_m ? `<span class="track" aria-hidden="true"><span class="fill" style="width: ${Math.min(100, (i.worn || 0) * 100)}%"></span></span>` : ""}
-      ${flag ? `<span class="flag">${flag}</span>` : ""}
+  $("#gear-list").innerHTML = items.map(gearChip).join("");
+}
+
+// Last night against the usual, plus any gear near retirement. Metrics that weren't recorded are left out.
+function renderMorning(m) {
+  const items = m?.items || [], gear = m?.gear || [];
+  $("#morning-card").hidden = !items.length && !gear.length;
+  if (!m) return;
+  const today = m.date === localISO(new Date());
+  $("#morning-title").textContent = !m.date || today ? "This morning" : "Yesterday morning";
+  $("#morning-note").hidden = !items.length;
+  $("#morning-note").textContent = `${today ? "Last night" : `The night before ${fmtDate(m.date)}`} against your usual: the median of the 30 nights before`;
+  $("#morning-list").hidden = !items.length;
+  $("#morning-list").innerHTML = items.map((i) => {
+    const d = i.key === "sleep_s" ? 1 : 0;
+    const word = i.unusual ? `${i.value > i.usual ? "above" : "below"} usual` : "";
+    return `<li class="morning-item${i.unusual ? ` ${i.unusual}` : ""}">
+      <span class="label">${withTerms(i.label)}</span>
+      <span class="value">${fmtNum(i.value, d)}<small>${i.unit}</small></span>
+      ${i.usual != null ? `<span class="usual">usual ${fmtNum(i.usual, d)}${i.unit ? ` ${i.unit}` : ""}${word ? ` · <b>${word}</b>` : ""}</span>` : ""}
     </li>`;
   }).join("");
+  $("#morning-gear").hidden = !gear.length;
+  $("#morning-gear-list").innerHTML = gear.map(gearChip).join("");
 }
 
 // Weekly intensity minutes (vigorous counted double) against the common 150-minute guideline.
@@ -774,7 +799,8 @@ async function openActivity(id) {
   $("#act-laps-card").hidden = true;  // until this activity's laps arrive
   renderActivity(activityData);
   showSummary(activityData);
-  if (activityData.has_route) loadRoute(activityData);
+  $("#act-route-card").hidden = true;  // until matches arrive
+  if (activityData.has_route) { loadRoute(activityData); loadSameRoute(activityData); }
   loadExtras(activityData);
 }
 
@@ -818,6 +844,40 @@ async function summariseActivity() {
     else btn.disabled = false;
     loadStatus();
   }
+}
+
+async function loadSameRoute(a) {
+  try {
+    a.sameRoute = (await api(`/api/activities/${encodeURIComponent(a.source_id)}/same-route`)).efforts;
+  } catch {
+    return;
+  }
+  if (a === activityData && $("#activity-dialog").open) renderSameRoute(a);
+}
+
+// Every effort on this route, newest first. Pace is the fair comparison, as watches stop at different places.
+function renderSameRoute(a) {
+  const efforts = (a.sameRoute || []).slice().reverse();
+  $("#act-route-card").hidden = efforts.length < 2;
+  if (efforts.length < 2) return;
+  const best = efforts.reduce((x, y) => ((y.speed || 0) > (x.speed || 0) ? y : x));
+  const cols = [
+    ["Date", (e) => new Date(e.start_time).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" })],
+    ["Distance", (e) => e.distance_m != null && `${fmtNum(e.distance_m / 1000, 2)} km`],
+    ["Time", (e) => e.duration_s != null && fmtDuration(e.duration_s)],
+    [hasPace(a.sport) ? "Pace" : "Speed", (e) => fmtSpeed(e.speed, a.sport)],
+    ["Avg HR", (e) => e.avg_hr != null && `${fmtNum(e.avg_hr, 0)} bpm`],
+    ["Power", (e) => e.avg_power != null && `${fmtNum(e.avg_power, 0)} W`],
+    ["Temp", (e) => e.temp_c != null && `${fmtNum(e.temp_c, 0)} °C`],
+  ].filter(([, get]) => efforts.some((e) => get(e)));
+  const first = efforts.at(-1).start_time.slice(0, 10);
+  $("#act-route-note").textContent = `${efforts.length} times since ${fmtLongDate(first)}`;
+  $("#act-route").innerHTML = `<thead><tr>${cols.map(([h], i) => `<th class="${i ? "num" : ""}">${h}</th>`).join("")}</tr></thead>
+    <tbody>${efforts.map((e) => `<tr data-id="${escapeHtml(e.source_id)}" class="${e.current ? "current" : ""}">${cols.map(([, get], i) => {
+      const v = escapeHtml(String(get(e) || "–"));
+      const tag = i === 0 && e.current ? ` <span class="tag">this one</span>` : i === 3 && e === best ? ` <span class="tag good">best</span>` : "";
+      return `<td class="${i ? "num" : ""}">${i === 0 && !e.current ? `<button class="row-link">${v}</button>` : v}${tag}</td>`;
+    }).join("")}</tr>`).join("")}</tbody>`;
 }
 
 async function loadExtras(a) {
@@ -874,6 +934,7 @@ async function loadDashboard() {
   $("#dash").hidden = dashData.empty;
   if (dashData.empty) return;
   renderKpis(dashData.kpis);
+  renderMorning(dashData.morning);
   renderCharts(dashData);
   renderActivities(dashData.activities);
   updateTabs();
@@ -1116,7 +1177,7 @@ function messageHtml(s) {
 $("#btn-insights").addEventListener("click", generateInsights);
 for (const table of document.querySelectorAll("table.acts")) {
   table.addEventListener("click", (e) => {
-    const row = e.target.closest("tr[data-id]");
+    const row = e.target.closest("tr[data-id]:not(.current)");
     if (row) openActivity(row.dataset.id);
   });
 }

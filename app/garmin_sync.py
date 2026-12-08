@@ -4,6 +4,8 @@ First login (handles MFA in the terminal, then caches tokens in data/garmin_toke
     python -m app.garmin_sync --login
 Later syncs (also triggered by the dashboard's Sync button):
     python -m app.garmin_sync [--days 180]
+Cache the GPS route of every synced activity, for same-route matching:
+    python -m app.garmin_sync --tracks
 """
 import json
 import os
@@ -320,7 +322,7 @@ def sync_gear(g: Garmin, conn) -> None:
         db.replace_rows(conn, "gear", [gear_row(i, _safe(g.get_gear_stats, i["uuid"])) for i in items if i.get("uuid")])
 
 
-def track(source_id: str) -> list[list[float]]:
+def track(source_id: str, g: Garmin | None = None) -> list[list[float]]:
     """An activity's GPS route as [lat, lon] pairs, fetched from Garmin the first time it's viewed.
 
     Saved as files rather than in the database, so Claude's query tool can't reach exact routes.
@@ -328,13 +330,34 @@ def track(source_id: str) -> list[list[float]]:
     path = TRACK_DIR / f"{source_id}.json"
     if path.exists():
         return json.loads(path.read_text())
-    details = client().get_activity_details(source_id.removeprefix("garmin-"), maxchart=1, maxpoly=4000)
+    details = (g or client()).get_activity_details(source_id.removeprefix("garmin-"), maxchart=1, maxpoly=4000)
     points = [[p["lat"], p["lon"]] for p in (details.get("geoPolylineDTO") or {}).get("polyline") or []
               if p.get("lat") is not None and p.get("lon") is not None]
     if points:  # an empty route may just not be processed yet, so try again next time
         TRACK_DIR.mkdir(exist_ok=True)
         path.write_text(json.dumps(points))
     return points
+
+
+def fetch_tracks(g: Garmin, source_ids: list[str], log=print) -> int:
+    """Cache routes that aren't saved yet, so same-route matching doesn't wait on Garmin."""
+    missing = [sid for sid in source_ids if not (TRACK_DIR / f"{sid}.json").exists()]
+    for i, sid in enumerate(missing, 1):
+        _safe(track, sid, g)
+        if i % 20 == 0:
+            log(f"routes: {i}/{len(missing)}")
+    if missing:
+        log(f"routes: {len(missing)} fetched")
+    return len(missing)
+
+
+def backfill_tracks(log=print) -> int:
+    """Fetch every synced activity's route that isn't cached yet: python -m app.garmin_sync --tracks"""
+    conn = db.connect()
+    ids = [r["source_id"] for r in conn.execute(
+        "SELECT source_id, raw_json FROM activities WHERE source_id LIKE 'garmin-%' ORDER BY start_time DESC")
+        if (json.loads(r["raw_json"] or "{}")).get("hasPolyline")]
+    return fetch_tracks(client(interactive=True), ids, log)
 
 
 def sync(days: int | None = None, interactive: bool = False, log=print) -> dict:
@@ -362,6 +385,7 @@ def sync(days: int | None = None, interactive: bool = False, log=print) -> dict:
             fetch_activity_extras(g, conn, sid)
     conn.commit()
     log("activity laps and weather: done")
+    fetch_tracks(g, [f"garmin-{a['activityId']}" for a in acts if a.get("hasPolyline")], log)
     sync_benchmarks(g, conn)
     conn.commit()
     sync_gear(g, conn)
@@ -393,5 +417,8 @@ def sync(days: int | None = None, interactive: bool = False, log=print) -> dict:
 
 
 if __name__ == "__main__":
+    if "--tracks" in sys.argv:
+        backfill_tracks()
+        sys.exit()
     days = int(sys.argv[sys.argv.index("--days") + 1]) if "--days" in sys.argv else None
     print(sync(days, interactive=True))

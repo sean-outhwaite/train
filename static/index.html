@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Zen+Kaku+Gothic+New:wght@400;500;700&family=DotGothic16&display=swap">
-  <link rel="stylesheet" href="/static/styles.css?v=25">
+  <link rel="stylesheet" href="/static/styles.css?v=26">
   <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/marked/12.0.0/marked.min.js"></script>
@@ -96,6 +96,18 @@
 
     <section class="tab-panel" id="tab-overview" role="tabpanel" aria-labelledby="tabbtn-overview" hidden>
       <div class="kpis" id="kpis" data-board="発車案内  DEPARTURES"></div>
+
+      <section class="panel morning" id="morning-card" hidden>
+        <div class="panel-head"><div>
+          <h2><span id="morning-title">This morning</span><span class="section-jp" lang="ja">今朝 <span lang="en">TODAY</span></span></h2>
+          <p class="muted" id="morning-note">Last night against your usual: the median of the 30 nights before</p>
+        </div></div>
+        <ul class="morning-list" id="morning-list"></ul>
+        <div class="gear-row" id="morning-gear" hidden>
+          <span class="gear-label" title="Gear near or past the retirement distance set in Garmin">Gear</span>
+          <ul class="gear-list" id="morning-gear-list" aria-label="Gear near retirement"></ul>
+        </div>
+      </section>
 
       <section class="panel insights-panel">
         <div class="panel-head">
@@ -295,6 +307,10 @@
         <figcaption><h3>Route</h3><span class="muted" id="act-map-note"></span></figcaption>
         <div class="act-map" id="act-map"></div>
       </figure>
+      <figure class="panel chart-card" id="act-route-card" hidden>
+        <figcaption><h3>Same route</h3><span class="muted" id="act-route-note"></span></figcaption>
+        <div class="table-wrap"><table id="act-route" class="acts"></table></div>
+      </figure>
       <div class="grid act-zones">
         <figure class="panel chart-card" id="act-hr-card">
           <figcaption><h3>Heart rate zones</h3><span class="muted">Time in zone</span></figcaption>
@@ -315,6 +331,6 @@
 
   <div id="tip" class="tip" role="tooltip" hidden></div>
 
-  <script src="/static/app.js?v=23"></script>
+  <script src="/static/app.js?v=24"></script>
 </body>
 </html>

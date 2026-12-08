@@ -287,6 +287,53 @@ def gear(conn: sqlite3.Connection) -> dict:
     return {"active": active}
 
 
+# Last night against the 30 nights before it. (column, label, unit, scale, which way is better)
+MORNING_METRICS = [
+    ("sleep_s", "Sleep", "h", 1 / 3600, "higher"),
+    ("sleep_score", "Sleep score", "", 1, "higher"),
+    ("hrv_avg", "Overnight HRV", "ms", 1, "higher"),
+    ("resting_hr", "Resting HR", "bpm", 1, "lower"),
+    ("body_battery_high", "Body Battery peak", "", 1, "higher"),
+]
+MORNING_BASELINE_DAYS = 30
+MORNING_MIN_NIGHTS = 7     # fewer nights than this and there's no usual to compare with
+MORNING_UNUSUAL_SD = 1.0   # flag a night this many standard deviations from usual
+
+
+def this_morning(conn: sqlite3.Connection, today: date | None = None) -> dict | None:
+    """Last night's recovery numbers next to their usual (30-night median), plus gear nearing retirement.
+
+    Only nights recorded today or yesterday count, so a stale sync doesn't pass for this morning. A metric
+    without a usual is still shown, just without the comparison."""
+    today = today or date.today()
+    cols = [m[0] for m in MORNING_METRICS]
+    row = conn.execute(
+        f"SELECT date, {', '.join(cols)} FROM daily WHERE date >= ? AND date <= ? "
+        f"AND ({' OR '.join(f'{c} IS NOT NULL' for c in cols)}) ORDER BY date DESC LIMIT 1",
+        ((today - timedelta(days=1)).isoformat(), today.isoformat())).fetchone()
+    worn = [g for g in gear(conn)["active"] if g["warn"]]
+    if row is None and not worn:
+        return None
+    items = []
+    if row is not None:
+        start = (date.fromisoformat(row["date"]) - timedelta(days=MORNING_BASELINE_DAYS)).isoformat()
+        history = conn.execute(f"SELECT {', '.join(cols)} FROM daily WHERE date >= ? AND date < ?",
+                               (start, row["date"])).fetchall()
+        for col, label, unit, scale, better in MORNING_METRICS:
+            if row[col] is None:
+                continue
+            value = row[col] * scale
+            past = [h[col] * scale for h in history if h[col] is not None]
+            item = {"key": col, "label": label, "unit": unit, "value": round(value, 1), "better": better}
+            if len(past) >= MORNING_MIN_NIGHTS:
+                usual, sd = statistics.median(past), statistics.stdev(past)
+                item["usual"] = round(usual, 1)
+                if sd and abs(value - usual) > MORNING_UNUSUAL_SD * sd:
+                    item["unusual"] = "good" if (value > usual) == (better == "higher") else "watch"
+            items.append(item)
+    return {"date": row["date"] if row is not None else None, "items": items, "gear": worn}
+
+
 def weekly_volume(conn: sqlite3.Connection, weeks: int = 16) -> dict:
     """Training hours per ISO week (Monday start), split by sport."""
     end = _last_data_day(conn)
