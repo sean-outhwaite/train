@@ -880,7 +880,8 @@ function renderSameRoute(a) {
   const shown = a.routeExpanded ? efforts : efforts.filter((e) => e.current || e === best);
   const toggle = $("#act-route-toggle");
   toggle.hidden = shown.length === efforts.length && !a.routeExpanded;
-  toggle.textContent = a.routeExpanded ? "Show fewer" : `See all ${efforts.length} runs on this route`;
+  const noun = { running: "runs", cycling: "rides", walking: "walks", swimming: "swims" }[a.sport] || "activities";
+  toggle.textContent = a.routeExpanded ? "Show fewer" : `See all ${efforts.length} ${noun} on this route`;
   toggle.setAttribute("aria-expanded", String(Boolean(a.routeExpanded)));
   $("#act-route").innerHTML = `<thead><tr>${cols.map(([h], i) => `<th class="${i ? "num" : ""}">${h}</th>`).join("")}</tr></thead>
     <tbody>${shown.map((e) => `<tr data-id="${escapeHtml(e.source_id)}" class="${e.current ? "current" : ""}">${cols.map(([, get], i) => {
