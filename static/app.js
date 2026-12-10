@@ -672,6 +672,10 @@ const withUnit = (v, unit, d = 0) => (v ? `${fmtNum(v, d)} ${unit}`.trim() : nul
 const titleCase = (s) => s.toLowerCase().replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase());
 const range = (lo, hi, unit) => (lo == null || hi == null ? null : `${fmtNum(lo, 0)}–${fmtNum(hi, 0)} ${unit}`);
 
+// Garmin's usual zone colours, for heart rate and power alike: grey, blue, green, orange, red from easy to max.
+const ZONE_VARS = ["--series-6", "--series-1", "--good", "--serious", "--critical"];
+
+// color is one colour for every bar, or one per zone.
 function drawZones(card, canvas, zones, color) {
   $(card).hidden = !zones;
   if (!zones) return;
@@ -742,8 +746,8 @@ function renderActivity(a) {
     `<div class="kpi"><div class="label">${label}</div><div class="value">${value}<small>${unit}</small></div></div>`).join("");
 
   drawRoute(a);
-  drawZones("#act-hr-card", "act-hr", a.hr_zones, sportColor(a.sport));
-  drawZones("#act-power-card", "act-power", a.power_zones, sportColor(a.sport));
+  drawZones("#act-hr-card", "act-hr", a.hr_zones, ZONE_VARS.map(css));
+  drawZones("#act-power-card", "act-power", a.power_zones, ZONE_VARS.map(css));
 
   const groups = [
     ["Effort", [
@@ -855,7 +859,8 @@ async function loadSameRoute(a) {
   if (a === activityData && $("#activity-dialog").open) renderSameRoute(a);
 }
 
-// Every effort on this route, newest first. Pace is the fair comparison, as watches stop at different places.
+// Efforts on this route, newest first. Pace is the fair comparison, as watches stop at different places.
+// Collapsed, it shows only this one and the best; the toggle below lists them all.
 function renderSameRoute(a) {
   const efforts = (a.sameRoute || []).slice().reverse();
   $("#act-route-card").hidden = efforts.length < 2;
@@ -872,8 +877,13 @@ function renderSameRoute(a) {
   ].filter(([, get]) => efforts.some((e) => get(e)));
   const first = efforts.at(-1).start_time.slice(0, 10);
   $("#act-route-note").textContent = `${efforts.length} times since ${fmtLongDate(first)}`;
+  const shown = a.routeExpanded ? efforts : efforts.filter((e) => e.current || e === best);
+  const toggle = $("#act-route-toggle");
+  toggle.hidden = shown.length === efforts.length && !a.routeExpanded;
+  toggle.textContent = a.routeExpanded ? "Show fewer" : `See all ${efforts.length} runs on this route`;
+  toggle.setAttribute("aria-expanded", String(Boolean(a.routeExpanded)));
   $("#act-route").innerHTML = `<thead><tr>${cols.map(([h], i) => `<th class="${i ? "num" : ""}">${h}</th>`).join("")}</tr></thead>
-    <tbody>${efforts.map((e) => `<tr data-id="${escapeHtml(e.source_id)}" class="${e.current ? "current" : ""}">${cols.map(([, get], i) => {
+    <tbody>${shown.map((e) => `<tr data-id="${escapeHtml(e.source_id)}" class="${e.current ? "current" : ""}">${cols.map(([, get], i) => {
       const v = escapeHtml(String(get(e) || "–"));
       const tag = i === 0 && e.current ? ` <span class="tag">this one</span>` : i === 3 && e === best ? ` <span class="tag good">best</span>` : "";
       return `<td class="${i ? "num" : ""}">${i === 0 && !e.current ? `<button class="row-link">${v}</button>` : v}${tag}</td>`;
@@ -1181,6 +1191,10 @@ for (const table of document.querySelectorAll("table.acts")) {
     if (row) openActivity(row.dataset.id);
   });
 }
+$("#act-route-toggle").addEventListener("click", () => {
+  activityData.routeExpanded = !activityData.routeExpanded;
+  renderSameRoute(activityData);
+});
 $("#records").addEventListener("click", (e) => {
   const btn = e.target.closest("[data-id]");
   if (btn) openActivity(btn.dataset.id);
