@@ -1142,8 +1142,29 @@ function showBanner(html, { autoHide = false } = {}) {
   if (autoHide) bannerTimer = setTimeout(() => ($("#banner").hidden = true), 8000);
 }
 
-async function loadStatus() {
+let lastStatus = null;
+let statusFetchedAt = 0;
+async function loadStatus({ background = false } = {}) {
   const s = await api("/api/status");
+  const prev = lastStatus;
+  lastStatus = s;
+  statusFetchedAt = Date.now();
+  // A background refresh leaves the settings alone while the popover is open, so an edit isn't overwritten.
+  if (!background || !$("#status-pop").matches(":popover-open")) renderSettings(s.settings);
+  renderStatus();
+  // Only repeat the Claude banner when it newly logs out, not on every refresh.
+  if (!s.claude.ok && (!background || prev?.claude.ok)) showBanner(`<b>Claude:</b> ${messageHtml(s.claude.message)} Charts still work; insights and chat need it.`);
+  if (s.claude.ok && !s.strava.discovered && !discoverTried) {
+    discoverTried = true; // once per page load, even if it fails
+    api("/api/claude/discover", { method: "POST" }).then(() => loadStatus({ background: true })).catch(() => {});
+  }
+  // A sync run from the terminal while the tab was open: pull in the new data too.
+  if (background && prev && s.data.synced_at !== prev.data.synced_at) loadDashboard();
+}
+
+function renderStatus() {
+  const s = lastStatus;
+  if (!s) return;
   const rows = [
     { ok: s.claude.ok, text: s.claude.ok ? "Claude connected" : "Claude logged out" },
     { ok: s.usage.runs < s.usage.limit, text: `${s.usage.runs}/${s.usage.limit} Claude runs today · ${fmtTokens(s.usage.tokens_in + s.usage.tokens_out)} tokens` },
@@ -1151,27 +1172,36 @@ async function loadStatus() {
     syncRow(s.data.synced_at),
     { ok: s.strava.tools > 0, text: s.strava.tools > 0 ? "Strava connector" : "Strava connector not found" },
   ];
-  renderSettings(s.settings);
   const dot = (ok) => css(ok ? "--good" : "--warning");
   $("#status-list").innerHTML = rows.map((r) => `<li><span class="dot" style="background:${dot(r.ok)}"></span>${r.text}</li>`).join("");
   // The header stays quiet unless something needs attention.
   const issues = rows.filter((r) => !r.ok);
   $("#status-dot").style.background = dot(!issues.length);
   $("#status-label").textContent = issues.length > 1 ? `${issues.length} issues` : issues[0]?.text || (s.data.demo ? "Demo data" : "Status");
-  if (!s.claude.ok) showBanner(`<b>Claude:</b> ${messageHtml(s.claude.message)} Charts still work; insights and chat need it.`);
-  if (s.claude.ok && !s.strava.discovered && !discoverTried) {
-    discoverTried = true; // once per page load, even if it fails
-    api("/api/claude/discover", { method: "POST" }).then(loadStatus).catch(() => {});
-  }
 }
 
 // Yellow once Garmin hasn't synced for a day, so stale data is easy to spot.
 function syncRow(syncedAt) {
   if (!syncedAt) return { ok: false, text: "Garmin not synced" };
-  const hours = (Date.now() - new Date(syncedAt)) / 36e5;
-  const ago = hours < 1 ? "under an hour ago" : hours < 48 ? `${Math.floor(hours)}h ago` : `${Math.floor(hours / 24)} days ago`;
+  const mins = (Date.now() - new Date(syncedAt)) / 6e4;
+  const hours = mins / 60;
+  const ago = mins < 1 ? "just now" : mins < 60 ? `${Math.floor(mins)} min ago` : hours < 48 ? `${Math.floor(hours)}h ago` : `${Math.floor(hours / 24)} days ago`;
   return { ok: hours <= 24, text: `Garmin synced ${ago}` };
 }
+
+// Keep "synced … ago" current in a tab left open, and fetch the status again after
+// time away, since a sync or a Claude login can happen outside the page.
+const STATUS_STALE_MS = 5 * 60e3;
+function refreshStatusIfStale() {
+  if (document.visibilityState === "visible" && Date.now() - statusFetchedAt > STATUS_STALE_MS) {
+    loadStatus({ background: true }).catch(() => {});
+  }
+}
+setInterval(() => {
+  renderStatus();
+  refreshStatusIfStale();
+}, 60e3);
+document.addEventListener("visibilitychange", refreshStatusIfStale);
 
 const fmtTokens = (n) => (n >= 1000 ? `${fmtNum(n / 1000, 1)}k` : String(n));
 
