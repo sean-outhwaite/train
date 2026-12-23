@@ -418,12 +418,12 @@ def kpis(conn: sqlite3.Connection) -> list[dict]:
     frame = daily_frame(conn, 14)
     prev, cur = frame[:7], frame[7:]
     spec = [
-        ("duration_min", "Training time (7d)", "h", lambda rows: round(sum(r["duration_min"] for r in rows) / 60, 1), "neutral"),
-        ("distance_km", "Distance (7d)", "km", lambda rows: round(sum(r["distance_km"] for r in rows), 1), "neutral"),
+        ("duration_min", "Training time (7d)", "h", lambda rows: round(sum(r["duration_min"] for r in rows) / 60, 1), "higher"),
+        ("distance_km", "Distance (7d)", "km", lambda rows: round(sum(r["distance_km"] for r in rows), 1), "higher"),
         ("resting_hr", "Resting HR", "bpm", lambda rows: _mean([r["resting_hr"] for r in rows]), "lower"),
         ("hrv_avg", "Overnight HRV", "ms", lambda rows: _mean([r["hrv_avg"] for r in rows]), "higher"),
         ("sleep_h", "Sleep", "h/night", lambda rows: _mean([r["sleep_h"] for r in rows]), "higher"),
-        ("tsb", "Form (TSB)", "", lambda rows: rows[-1]["tsb"] if rows else None, "neutral"),
+        ("tsb", "Form (TSB)", "", lambda rows: rows[-1]["tsb"] if rows else None, "higher"),
         ("intensity_min", "Intensity minutes (7d)", "of 150", lambda rows: _sum([r["intensity_min"] for r in rows]), "higher"),
         ("training_readiness", "Training readiness", "/100", lambda rows: _latest(rows, "training_readiness"), "higher"),
     ]

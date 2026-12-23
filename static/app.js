@@ -536,10 +536,12 @@ function renderKpis(kpis) {
   $("#kpis").innerHTML = kpis.map((k) => {
     const delta = k.current != null && k.previous != null ? k.current - k.previous : null;
     const arrow = delta == null ? "" : delta > 0 ? "▲" : delta < 0 ? "▼" : "■";
+    // Any change is good or bad. Only no change, or nothing to compare with, stays grey.
+    const tone = !delta ? "flat" : (delta > 0) === (k.better === "higher") ? "good" : "bad";
     return `<div class="kpi">
       <div class="label">${withTerms(k.label)}</div>
       <div class="value">${fmtNum(k.current)}<small>${k.unit}</small></div>
-      <div class="delta">${delta == null ? "no prior data" : `${arrow} ${fmtNum(Math.abs(delta))} vs prior 7 days`}</div>
+      <div class="delta ${tone}">${delta == null ? "no prior data" : `${arrow} ${fmtNum(Math.abs(delta))} vs prior 7 days`}</div>
     </div>`;
   }).join("");
 }
