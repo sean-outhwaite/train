@@ -183,6 +183,7 @@ code { background: var(--surface-2); padding: 1px 5px; border-radius: 4px; font-
   font-variant-numeric: tabular-nums; text-shadow: 0 0 8px rgb(255 174 26 / .45); }
 .kpi .value small { font-size: 13px; color: var(--led-unit); margin-left: 3px; text-shadow: none; }
 .kpi .delta { font-family: var(--dot); color: var(--led-green); font-size: 12px; font-variant-numeric: tabular-nums; }
+.kpi .per-kg { font: 400 14px/1.5 var(--dot); color: var(--led-unit); font-variant-numeric: tabular-nums; }
 .kpi .delta.bad { color: var(--led-red); }
 .kpi .delta.flat { color: var(--led-dim); }
 

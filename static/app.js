@@ -190,6 +190,18 @@ function renderCharts(d) {
   } : { data: { labels, datasets: [bar("Sleep", col("sleep_h"), css("--series-1"), { maxBarThickness: 8 })] }, options: singleSeries({ unit: "h" }) });
   drawIfData("c-resp", "respiration_avg", () => dailyPlusAvg("respiration_avg", "Breathing", "brpm"));
   drawIfData("c-spo2", "spo2_avg", () => dailyPlusAvg("spo2_avg", "SpO2", "%"));
+  // Weigh-ins can be far apart, so the average only moves on days with one, and a kilo of room either side
+  // keeps normal daily swings from filling the chart.
+  drawIfData("c-weight", "weight_kg", () => {
+    const kg = col("weight_kg"), avg = rolling(kg), seen = kg.filter((v) => v != null);
+    const opts = baseOptions({ unit: "kg" });
+    opts.scales.y.suggestedMin = Math.min(...seen) - 1;
+    opts.scales.y.suggestedMax = Math.max(...seen) + 1;
+    return { data: { labels, datasets: [
+      line("Weight (7-day avg)", kg.map((v, i) => (v == null ? null : avg[i])), css("--series-1"), { tension: 0 }),
+      line("Weigh-in", kg, withAlpha(css("--series-1"), 0.5), { showLine: false, pointRadius: 3.5 }),
+    ] }, options: opts };
+  });
   drawIntensity(d.daily);
   drawIfData("c-stress", "stress_avg", () => ({ data: { labels, datasets: [line("Stress", col("stress_avg"), css("--series-1"))] }, options: singleSeries() }));
 
@@ -268,6 +280,7 @@ function renderBenchmarks(b) {
       delta += ` since ${fmtLongDate(t.first_date)}`;
     }
     return `<div class="kpi"><div class="label">${t.label}</div><div class="value">${value}<small>${unit}</small></div>
+      ${t.w_per_kg ? `<div class="per-kg" title="Using your average weight in the week up to ${fmtLongDate(t.weight_date)}">${t.w_per_kg.toFixed(2)} W/kg</div>` : ""}
       <div class="delta">${delta}</div></div>`;
   }).join("");
   $("#bench-tiles").hidden = !tiles;
@@ -524,7 +537,7 @@ function renderSpecChart(container, data, height = 140) {
       data: { labels, datasets: series.map((s) => {
         const color = css(`--series-${s.slot}`);
         const label = s.label + (unit ? ` (${unit})` : "");
-        return data.type === "bar" ? bar(label, s.values, color, { maxBarThickness: 8 }) : line(label, s.values, color);
+        return data.type === "bar" ? bar(label, s.values, color, { maxBarThickness: 8 }) : line(label, s.values, color, s.metric === "weight_kg" ? { pointRadius: 3 } : {});
       }) },
       options: opts,
     });

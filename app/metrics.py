@@ -56,6 +56,7 @@ METRICS: dict[str, dict] = {
     "respiration_avg":   {"label": "Sleeping breathing rate", "unit": "brpm"},
     "spo2_avg":          {"label": "Sleeping SpO2", "unit": "%"},
     "intensity_min":     {"label": "Intensity minutes", "unit": "min"},
+    "weight_kg":         {"label": "Weight", "unit": "kg"},
     "training_readiness": {"label": "Training readiness", "unit": ""},
     "acute_load":        {"label": "Garmin acute load", "unit": "Garmin load"},
     "chronic_load":      {"label": "Garmin chronic load", "unit": "Garmin load"},
@@ -79,7 +80,7 @@ METRICS: dict[str, dict] = {
 WELLNESS_METRICS = ["resting_hr", "hrv_avg", "sleep_h", "sleep_score", "stress_avg", "steps",
                     "body_battery_high", "body_battery_low", "vo2max", "sleep_deep_h", "sleep_light_h",
                     "sleep_rem_h", "sleep_awake_h", "respiration_avg", "spo2_avg", "intensity_min",
-                    "training_readiness",
+                    "weight_kg", "training_readiness",
                     "acute_load", "chronic_load", "endurance_score", "hill_score",
                     "race_5k_min", "race_10k_min", "race_half_min", "race_marathon_min"]
 SLEEP_STAGES = {"sleep_deep_h": "deep_sleep_s", "sleep_light_h": "light_sleep_s",
@@ -153,6 +154,7 @@ def daily_frame(conn: sqlite3.Connection, days: int = 180, end: date | None = No
             # Garmin counts vigorous minutes double towards the weekly goal, as the WHO guideline does.
             "intensity_min": None if w.get("intensity_moderate_min") is None and w.get("intensity_vigorous_min") is None
             else (w.get("intensity_moderate_min") or 0) + 2 * (w.get("intensity_vigorous_min") or 0),
+            "weight_kg": w.get("weight_kg"),
             "training_readiness": w.get("training_readiness"),
             "training_status": w.get("training_status"),
             "acute_load": w.get("acute_load"),
@@ -257,8 +259,24 @@ RECORD_DISTANCES = {1: 1000, 2: 1609.344, 3: 5000, 4: 10_000, 5: 21_097.5, 6: 42
                     18: 100, 20: 400, 22: 750, 23: 1000, 25: 1500}
 
 
+WEIGHT_CURRENT_DAYS = 60  # an older weigh-in is too old to work out W/kg from
+
+
+def current_weight(conn: sqlite3.Connection) -> dict | None:
+    """Average of the weigh-ins in the 7 days up to the latest one, as single readings swing with water."""
+    rows = conn.execute("SELECT date, weight_kg FROM daily WHERE weight_kg IS NOT NULL AND date >= ? ORDER BY date",
+                        ((date.today() - timedelta(days=WEIGHT_CURRENT_DAYS)).isoformat(),)).fetchall()
+    if not rows:
+        return None
+    since = (date.fromisoformat(rows[-1]["date"]) - timedelta(days=6)).isoformat()
+    return {"kg": statistics.fmean(r["weight_kg"] for r in rows if r["date"] >= since), "date": rows[-1]["date"]}
+
+
 def benchmarks(conn: sqlite3.Connection, days: int = 365) -> dict:
-    """Each benchmark's latest value against its earliest in the last `days`, plus personal records."""
+    """Each benchmark's latest value against its earliest in the last `days`, plus personal records.
+
+    Power also gets W/kg, from the current weight."""
+    weight = current_weight(conn)
     since = (date.today() - timedelta(days=days)).isoformat()
     thresholds = []
     for metric, (label, unit) in BENCHMARKS.items():
@@ -269,6 +287,8 @@ def benchmarks(conn: sqlite3.Connection, days: int = 365) -> dict:
         thresholds.append({"metric": metric, "label": label, "unit": unit,
                            "latest": rows[-1]["value"], "latest_date": rows[-1]["date"],
                            "first": recent[0]["value"], "first_date": recent[0]["date"]})
+        if unit == "W" and weight:
+            thresholds[-1].update(w_per_kg=round(rows[-1]["value"] / weight["kg"], 2), weight_date=weight["date"])
     records = [_present({**dict(r), "distance_m": RECORD_DISTANCES.get(r["type_id"])}) for r in conn.execute(
         "SELECT p.type_id, p.label, p.sport, p.kind, p.value, p.date, a.source_id, a.name AS activity_name "
         "FROM personal_records p LEFT JOIN activities a USING (source_id) ORDER BY p.type_id")]
@@ -464,13 +484,14 @@ def summary_for_claude(conn: sqlite3.Connection, days: int = 90) -> dict:
             "rem_sleep_h": _mean([r["sleep_rem_h"] for r in chunk]),
             "breathing_brpm": _mean([r["respiration_avg"] for r in chunk]),
             "spo2_pct": _mean([r["spo2_avg"] for r in chunk]),
+            "weight_kg": _mean([r["weight_kg"] for r in chunk]),
             "ctl_end": chunk[-1]["ctl"],
             "tsb_end": chunk[-1]["tsb"],
         }))
     recent = [
         _present({k: r[k] for k in ("date", "load", "resting_hr", "hrv_avg", "sleep_h", "sleep_score", "stress_avg",
                                     "tsb", "training_readiness", "training_status", "acute_load", "chronic_load",
-                                    "sleep_deep_h", "sleep_rem_h", "respiration_avg", "intensity_min")})
+                                    "sleep_deep_h", "sleep_rem_h", "respiration_avg", "intensity_min", "weight_kg")})
         for r in frame[-14:]
     ]
     acts = [
@@ -497,7 +518,7 @@ def summary_for_claude(conn: sqlite3.Connection, days: int = 90) -> dict:
         "weekly": weekly,
         "last_14_days": recent,
         "recent_activities": acts,
-        **{k: v for k in ("vo2max", "endurance_score", "hill_score", *RACES) if (v := first_latest(k))},
+        **{k: v for k in ("vo2max", "weight_kg", "endurance_score", "hill_score", *RACES) if (v := first_latest(k))},
         **({"readiness_latest": r} if (r := readiness_latest(conn)) else {}),
         **({"garmin_benchmarks": b["thresholds"]} if (b := benchmarks(conn))["thresholds"] else {}),
     }

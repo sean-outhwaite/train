@@ -51,6 +51,7 @@ python -m app.seed                 # demo data, to try the UI (remove with: pyth
   - Garmin's training readiness (and the factors behind it), training status, acute/chronic load, race
     predictions, and endurance and hill scores where your watch has them
   - sleep stages, breathing rate and SpO2 while asleep, and intensity minutes
+  - weigh-ins from the last year, used for a weight trend and W/kg on your power thresholds
   - laps and weather for each activity (older activities fetch theirs the first time you open them)
   - lactate threshold and FTP history, personal records, and gear with its distance
   - each new activity's GPS route, saved in `data/tracks/` (not the database) so the activity view can list

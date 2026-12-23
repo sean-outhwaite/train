@@ -45,7 +45,8 @@ def query_data(sql: str) -> str:
             acute_load, chronic_load [Garmin's own 7-day/28-day load, not TRIMP], endurance_score, hill_score,
             race_5k_s, race_10k_s, race_half_s, race_marathon_s [Garmin race predictions, seconds],
             deep_sleep_s, light_sleep_s, rem_sleep_s, awake_sleep_s, respiration_avg [breaths/min asleep],
-            spo2_avg [% asleep], intensity_moderate_min, intensity_vigorous_min)
+            spo2_avg [% asleep], intensity_moderate_min, intensity_vigorous_min,
+            weight_kg [only on days with a weigh-in])
       readiness(date, level [POOR|LOW|MODERATE|HIGH|PRIME], feedback, recovery_time_h, and per factor a
                 <factor>_pct 0-100 (100 best) and <factor>_feedback [POOR|MODERATE|GOOD|VERY_GOOD] for
                 sleep, recovery, load [acute load], hrv, stress [stress history], sleep_history;
@@ -80,7 +81,7 @@ def get_metric_series(metric: str, days: int = 90) -> str:
 
     Metrics: resting_hr, hrv_avg, sleep_h, sleep_score, stress_avg, steps, body_battery_high,
     body_battery_low, vo2max, sleep_deep_h, sleep_light_h, sleep_rem_h, sleep_awake_h, respiration_avg,
-    spo2_avg, intensity_min (moderate + 2 x vigorous), training_readiness, acute_load, chronic_load (Garmin's own load),
+    spo2_avg, intensity_min (moderate + 2 x vigorous), weight_kg, training_readiness, acute_load, chronic_load (Garmin's own load),
     endurance_score, hill_score, race_5k_min, race_10k_min, race_half_min, race_marathon_min
     (Garmin race predictions), load (daily TRIMP), distance_km, duration_min,
     ctl (42-day fitness), atl (7-day fatigue), tsb (form = ctl - atl).

@@ -242,6 +242,34 @@ def test_benchmarks_compare_with_a_year_ago(conn):
     assert (t["first"], t["first_date"], t["latest"]) == (170, mid.isoformat(), 174)
 
 
+def test_power_thresholds_get_w_per_kg_from_the_latest_week(conn):
+    from datetime import date, timedelta
+    ago = lambda n: (date.today() - timedelta(days=n)).isoformat()
+    for metric, v in (("ftp", 210), ("lt_hr", 170)):
+        db.upsert_row(conn, "benchmarks", {"date": ago(5), "metric": metric, "value": v})
+    for n, kg in ((30, 90), (6, 69), (2, 71)):  # the oldest is outside the latest weigh-in's week
+        db.upsert_daily(conn, {"date": ago(n), "weight_kg": kg})
+    by_metric = {t["metric"]: t for t in metrics.benchmarks(conn)["thresholds"]}
+    assert (by_metric["ftp"]["w_per_kg"], by_metric["ftp"]["weight_date"]) == (3.0, ago(2))
+    assert "w_per_kg" not in by_metric["lt_hr"]
+
+
+def test_no_w_per_kg_from_an_old_weigh_in(conn):
+    from datetime import date, timedelta
+    db.upsert_row(conn, "benchmarks", {"date": date.today().isoformat(), "metric": "ftp", "value": 210})
+    db.upsert_daily(conn, {"date": (date.today() - timedelta(days=90)).isoformat(), "weight_kg": 70})
+    (t,) = metrics.benchmarks(conn)["thresholds"]
+    assert "w_per_kg" not in t
+
+
+def test_weight_reaches_claude_only_when_recorded(conn):
+    db.upsert_daily(conn, {"date": "2024-03-05", "steps": 2000})
+    assert "weight_kg" in metrics.summary_for_claude(conn, 7)["data_coverage"]["not_recorded"]
+    db.upsert_daily(conn, {"date": "2024-03-04", "weight_kg": 70.5})
+    s = metrics.summary_for_claude(conn, 7)
+    assert s["weekly"][0]["weight_kg"] == 70.5 and s["weight_kg"] == {"first": 70.5, "latest": 70.5}
+
+
 def test_records_carry_activity_name_and_distance(conn):
     db.upsert_activity(conn, {"source_id": "a1", "start_time": "2026-01-01T07:00:00", "sport": "running",
                               "name": "Morning run"})

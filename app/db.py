@@ -54,7 +54,8 @@ CREATE TABLE IF NOT EXISTS daily (
     respiration_avg   REAL,                 -- breaths/min while asleep
     spo2_avg          REAL,                 -- % while asleep
     intensity_moderate_min REAL,
-    intensity_vigorous_min REAL
+    intensity_vigorous_min REAL,
+    weight_kg         REAL                  -- the day's latest weigh-in
 );
 
 -- What made up each morning's training readiness score (score itself is daily.training_readiness).
@@ -180,7 +181,7 @@ DAILY_COLS = [
     "training_readiness", "training_status", "acute_load", "chronic_load", "endurance_score", "hill_score",
     "race_5k_s", "race_10k_s", "race_half_s", "race_marathon_s",
     "deep_sleep_s", "light_sleep_s", "rem_sleep_s", "awake_sleep_s", "respiration_avg", "spo2_avg",
-    "intensity_moderate_min", "intensity_vigorous_min",
+    "intensity_moderate_min", "intensity_vigorous_min", "weight_kg",
 ]
 READINESS_COLS = [
     "date", "level", "feedback", "recovery_time_h",

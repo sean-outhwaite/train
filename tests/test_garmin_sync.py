@@ -168,6 +168,25 @@ def test_threshold_speed_is_scaled_to_metres_per_second():
         {"date": "2024-03-02", "metric": "ftp", "value": 250}]
 
 
+def test_weight_is_in_kg_and_keeps_the_latest_of_the_day():
+    rows = gs.weight_rows({"dateWeightList": [
+        {"calendarDate": "2024-03-10", "weight": 70500.0, "timestampGMT": 200},
+        {"calendarDate": "2024-03-10", "weight": 71000.0, "timestampGMT": 100},
+        {"calendarDate": "2024-03-09", "weight": None},
+    ]})
+    assert rows == [{"date": "2024-03-10", "weight_kg": 70.5}]
+    assert gs.weight_rows({}) == []
+
+
+def test_sync_stores_weight_beside_the_days_other_data(conn, monkeypatch):
+    g = FakeClient()
+    g.get_body_composition = lambda a, b: {"dateWeightList": [{"calendarDate": "2024-03-10", "weight": 70500.0}]}
+    monkeypatch.setattr(gs, "client", lambda interactive=False: g)
+    gs.sync(days=3, log=lambda *_: None)
+    row = conn.execute("SELECT weight_kg, training_readiness FROM daily WHERE date = '2024-03-10'").fetchone()
+    assert tuple(row) == (70.5, 70)
+
+
 def test_gear_row_names_and_distance():
     item = {"uuid": "u1", "displayName": None, "customMakeModel": None, "gearMakeName": "Make",
             "gearModelName": "Model", "gearTypeName": "Shoes", "gearStatusName": "active",

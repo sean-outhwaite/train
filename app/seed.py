@@ -110,6 +110,7 @@ def seed() -> None:
             "spo2_avg": round(min(99, rng.gauss(95.5, 1.0))),
             "intensity_moderate_min": round(rng.uniform(5, 30) + (mins_today * 0.3 if day_load else 0)),
             "intensity_vigorous_min": round(mins_today * 0.4 if day_load else rng.uniform(0, 5)),
+            "weight_kg": round(70 - 0.8 * fitness + rng.gauss(0, 0.5), 1) if i % 4 == 0 else None,
             "training_status": status if i > 28 else None,
             "acute_load": round(acute) if i > 7 else None,
             "chronic_load": round(chronic) if i > 28 else None,

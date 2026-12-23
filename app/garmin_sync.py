@@ -300,6 +300,21 @@ def sync_benchmarks(g: Garmin, conn) -> None:
         db.replace_rows(conn, "personal_records", pr_rows(records))
 
 
+def weight_rows(body: dict) -> list[dict]:
+    """Weigh-ins as daily rows. Garmin gives grams, and the day's latest wins if there are several."""
+    entries = [e for e in (body or {}).get("dateWeightList") or [] if e.get("calendarDate") and e.get("weight")]
+    by_day = {e["calendarDate"]: round(e["weight"] / 1000, 2)
+              for e in sorted(entries, key=lambda e: e.get("timestampGMT") or 0)}
+    return [{"date": day, "weight_kg": kg} for day, kg in by_day.items()]
+
+
+def sync_weight(g: Garmin, conn) -> None:
+    """One call covers a year, so each sync also picks up weigh-ins added or corrected late."""
+    today = date.today()
+    for row in weight_rows(_safe(g.get_body_composition, (today - timedelta(days=365)).isoformat(), today.isoformat())):
+        db.upsert_daily(conn, row)
+
+
 def gear_row(item: dict, stats: dict) -> dict:
     return {
         "uuid": item["uuid"],
@@ -401,8 +416,9 @@ def sync(days: int | None = None, interactive: bool = False, log=print) -> dict:
     for row in readiness.values():
         db.upsert_readiness(conn, row)
     db.set_meta(conn, "garmin_readiness_backfilled", "1")
+    sync_weight(g, conn)
     conn.commit()
-    log("readiness and race predictions: done")
+    log("readiness, race predictions and weight: done")
 
     n = (today - start).days + 1
     for i in range(n):
