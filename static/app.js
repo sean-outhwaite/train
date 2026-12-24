@@ -1157,6 +1157,16 @@ function showBanner(html, { autoHide = false } = {}) {
   if (autoHide) bannerTimer = setTimeout(() => ($("#banner").hidden = true), 8000);
 }
 
+// Kept apart from sync and import errors, so a page that can't redraw doesn't look like a failed sync.
+// `done` is what did work, shown before the problem.
+function showRefreshError(err, done = "") {
+  console.error(err);
+  showBanner(`${done ? `${done} ` : ""}<b>Dashboard:</b> couldn't update. Reload the page to try again. (${messageHtml(err.message)})`);
+}
+function refreshPage(done) {
+  return Promise.all([loadDashboard(), loadStatus()]).catch((err) => showRefreshError(err, done));
+}
+
 let lastStatus = null;
 let statusFetchedAt = 0;
 async function loadStatus({ background = false } = {}) {
@@ -1174,7 +1184,7 @@ async function loadStatus({ background = false } = {}) {
     api("/api/claude/discover", { method: "POST" }).then(() => loadStatus({ background: true })).catch(() => {});
   }
   // A sync run from the terminal while the tab was open: pull in the new data too.
-  if (background && prev && s.data.synced_at !== prev.data.synced_at) loadDashboard();
+  if (background && prev && s.data.synced_at !== prev.data.synced_at) loadDashboard().catch(showRefreshError);
 }
 
 function renderStatus() {
@@ -1347,8 +1357,9 @@ $("#btn-sync").addEventListener("click", async (e) => {
     const newActs = r.new_activities
       ? ` <a href="#activities">${r.new_activities} new ${r.new_activities === 1 ? "activity" : "activities"}<span class="arrow" aria-hidden="true">→</span></a>`
       : "";
-    showBanner(`Garmin sync done: ${r.activities} activities, ${r.days} days since ${r.from}.${newActs}`, { autoHide: true });
-    await Promise.all([loadDashboard(), loadStatus()]);
+    const done = `Garmin sync done: ${r.activities} activities, ${r.days} days since ${r.from}.${newActs}`;
+    showBanner(done, { autoHide: true });
+    await refreshPage(done);
   } catch (err) {
     showBanner(`<b>Garmin sync:</b> ${messageHtml(err.message)}`);
   } finally {
@@ -1361,8 +1372,9 @@ $("#import-dialog").addEventListener("close", async () => {
   if ($("#import-dialog").returnValue !== "ok") return;
   try {
     const r = await api("/api/garmin/import", { method: "POST", body: JSON.stringify({ path: $("#import-path").value }) });
-    showBanner(`Imported ${r.activities + r.fit} activities, ${r.wellness_days} wellness days, ${r.sleep_days} sleep nights.`, { autoHide: true });
-    await Promise.all([loadDashboard(), loadStatus()]);
+    const done = `Imported ${r.activities + r.fit} activities, ${r.wellness_days} wellness days, ${r.sleep_days} sleep nights.`;
+    showBanner(done, { autoHide: true });
+    await refreshPage(done);
   } catch (err) {
     showBanner(`<b>Import:</b> ${messageHtml(err.message)}`);
   }
@@ -1381,6 +1393,5 @@ function applyChartFont() {
   Chart.defaults.font.size = cssNum("--chart-font-size", 12);
 }
 
-loadStatus();
-loadDashboard();
+refreshPage();
 api("/api/insights").then((d) => renderInsights(d.insights ? d : null));
